@@ -99,7 +99,7 @@ async fn require_admin_token(
 pub fn admin_router(state: Arc<ProxyState>) -> Router {
     Router::new()
         .route("/admin/tokens", post(mint_token))
-        .route("/admin/tokens/:token", delete(revoke_token))
+        .route("/admin/tokens/{token}", delete(revoke_token))
         .route("/admin/status", get(status))
         .layer(middleware::from_fn_with_state(
             state.clone(),
