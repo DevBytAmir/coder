@@ -38,7 +38,6 @@ replace_first() {
 cargo_version() { first_match Cargo.toml '^version = "[^"]*"' | cut -d'"' -f2; }
 lock_version() { awk '/^name = "coder"$/ { getline; print; exit }' Cargo.lock | cut -d'"' -f2; }
 json_version() { first_match "$1" "$JSON_VERSION" | sed -E 's/.*"([^"]*)"$/\1/'; }
-readme_version() { first_match README.md 'badge/version-[0-9.]+-' | sed -E 's/badge\/version-(.*)-/\1/'; }
 
 check() {
     local expected status=0
@@ -57,7 +56,6 @@ check() {
     for manifest in "${MANIFESTS[@]}"; do
         report "$manifest" "$(json_version "$manifest")"
     done
-    report "README.md (badge)" "$(readme_version)"
     return "$status"
 }
 
@@ -72,7 +70,6 @@ case "${1:-}" in
         for manifest in "${MANIFESTS[@]}"; do
             replace_first "$manifest" "$JSON_VERSION" "\"version\": \"$new\""
         done
-        replace_first README.md 'badge/version-[0-9.]+-' "badge/version-$new-"
         cargo update --workspace --offline --quiet
         check
         printf '\nnext: add a [%s] section to CHANGELOG.md, commit, and tag v%s\n' "$new" "$new"

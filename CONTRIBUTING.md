@@ -53,7 +53,8 @@ validate --strict plugins/coder`, and try it in a session with `claude
 ## Releasing
 
 1. `scripts/bump-version.sh X.Y.Z` sets the version in `Cargo.toml`,
-   `Cargo.lock`, the plugin manifests, and the README badge.
+   `Cargo.lock`, and the plugin manifests. The README badge reads the
+   latest release by itself.
 2. Move the `[Unreleased]` entries in `CHANGELOG.md` into a new `[X.Y.Z]`
    section with today's date, and update the comparison links at the
    bottom.
