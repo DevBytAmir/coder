@@ -1,7 +1,12 @@
 FROM docker.io/library/node:22-slim
 
+# Tools agents reach for. ripgrep matters most: opencode's file search uses it, and would
+# otherwise try to download it at run time, which fails because the sandbox has no
+# internet access. Debian names fd `fdfind`; the link gives it its usual name.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      curl git ca-certificates \
+      curl git ca-certificates ripgrep fd-find jq \
+      python3 python3-venv make patch procps less file tree zip unzip xz-utils \
+    && ln -s /usr/bin/fdfind /usr/local/bin/fd \
     && rm -rf /var/lib/apt/lists/*
 
 # Non-root user: --userns=keep-id at runtime maps this to your real host UID,
@@ -19,8 +24,37 @@ RUN curl -LsSf https://aider.chat/install.sh | sh
 # coder user's own (already-on-PATH) ~/.local so a non-root `npm install -g` works.
 RUN npm config set prefix "${HOME}/.local"
 RUN npm install -g @anthropic-ai/claude-code
+# Language servers opencode uses to show the agent type errors after each edit. It would
+# otherwise try to download them at run time.
+RUN npm install -g typescript typescript-language-server pyright
+
+# The sandbox has no internet access, so turn off what the tools would otherwise try to
+# download or send at startup: update checks, analytics, opencode's model catalog and
+# language servers, and Claude Code's telemetry. They'd only fail, slowly and noisily.
+ENV OPENCODE_DISABLE_AUTOUPDATE=1 \
+    OPENCODE_DISABLE_MODELS_FETCH=1 \
+    OPENCODE_DISABLE_LSP_DOWNLOAD=1 \
+    AIDER_CHECK_UPDATE=false \
+    AIDER_ANALYTICS=false \
+    AIDER_ANALYTICS_DISABLE=true \
+    LITELLM_LOCAL_MODEL_COST_MAP=True \
+    DISABLE_AUTOUPDATER=1 \
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+# opencode starts language servers only when its config asks for them. Set here rather than
+# in opencode.jsonc, which `coder models refresh` regenerates.
+ENV OPENCODE_CONFIG_CONTENT='{"lsp":true}'
 
 RUN mkdir -p "${HOME}/.config/opencode"
 COPY --chown=coder:coder opencode.jsonc "${HOME}/.config/opencode/opencode.jsonc"
+
+# What the agent should know about the sandbox, where each tool reads it: opencode's global
+# rules, Claude Code's system-wide memory (a path the claude-data volume can't hide), and
+# aider's read-only context.
+COPY AGENTS.md /etc/coder/AGENTS.md
+RUN ln -s /etc/coder/AGENTS.md "${HOME}/.config/opencode/AGENTS.md"
+USER root
+RUN mkdir -p /etc/claude-code && ln -s /etc/coder/AGENTS.md /etc/claude-code/CLAUDE.md
+USER coder
+ENV AIDER_READ=/etc/coder/AGENTS.md
 
 WORKDIR /workspace

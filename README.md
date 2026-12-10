@@ -60,6 +60,11 @@ coder run aider -C ~/path/to/project
 you can also write that file yourself, one `NAME=value` per line. `coder run`
 starts the proxy if it isn't running and asks before it sandboxes a folder.
 
+The sandbox has no internet access, so install the project's dependencies
+on the host first (`npm install`, `uv sync`, ...): the agent uses what's in
+the project folder. [What's in the sandbox](docs/usage.md#whats-in-the-sandbox)
+lists the tools it has.
+
 ## How it works
 
 ```mermaid
@@ -116,7 +121,7 @@ what it allows and what its hook blocks.
 | Document | Covers |
 |---|---|
 | [SETUP.md](SETUP.md) | Installing on Linux, macOS, Windows, and WSL2; providers and keys |
-| [docs/usage.md](docs/usage.md) | Every command, and where coder keeps its files |
+| [docs/usage.md](docs/usage.md) | Every command, what's in the sandbox, and where coder keeps its files |
 | [docs/automation.md](docs/automation.md) | Running coder from scripts, CI, and other agents; exit codes; the agent plugin |
 | [docs/architecture.md](docs/architecture.md) | Why coder exists, how the networks and proxy fit together, and the threat model |
 | [SECURITY.md](SECURITY.md) | The security boundary, and how to report a vulnerability |

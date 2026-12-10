@@ -21,6 +21,29 @@ downloads this version's source into `~/.local/share/coder/source/` the
 first time and reuses it after; `--fetch` downloads it again, and
 `--source-dir <path>` builds from a checkout elsewhere.
 
+## What's in the sandbox
+
+The `coder-sandbox` image is Debian with Node.js 22, and has:
+
+- the agents: aider, opencode, and Claude Code
+- `git`, `rg` (ripgrep), `fd`, `jq`, `curl`, `make`, `patch`, `diff`,
+  `tree`, `less`, `file`, `ps`, `zip`, `unzip`, `xz`
+- `node`, `npm`, `npx`, `python3` (with `venv`), and `uv`
+- language servers for TypeScript and Python, which opencode uses to show
+  the agent type errors after each edit
+
+It has no compilers for C, Rust, Go, or Java, and no container runtime.
+
+There is no internet access inside it, so nothing can be downloaded:
+`npm install`, `pip install`, `uv sync`, and new crates all fail. Install the
+project's dependencies on the host before `coder run`; `node_modules/`,
+`.venv/`, and the like are in the project folder, so the agent can use them.
+
+Each agent is told this at startup, from `/etc/coder/AGENTS.md` in the image:
+opencode reads it as its global rules, Claude Code as system-wide memory,
+and aider as read-only context. The image also turns off the update checks,
+analytics, and downloads the agents would otherwise try at startup.
+
 ## Where coder keeps things
 
 | Path | What | Who writes it |

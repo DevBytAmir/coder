@@ -5,6 +5,16 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- More tools in the sandbox: `python3` (with `venv`), `fd`, `jq`, `make`,
+  `patch`, `ps`, `less`, `file`, `tree`, `zip`, `unzip`, and `xz`.
+- Language servers for TypeScript and Python in the sandbox, and opencode
+  set to use them, so the agent sees type errors after each edit.
+- A note at `/etc/coder/AGENTS.md` in the sandbox telling each agent it has
+  no internet access and what it can use. opencode, Claude Code, and aider
+  all read it. See "What's in the sandbox" in `docs/usage.md`.
+
 ### Changed
 
 - Release notes on GitHub are now the version's section of this
@@ -12,6 +22,16 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The README is shorter: install and a quick start come first, and the
   details moved to `docs/usage.md`, `docs/automation.md`, and
   `docs/architecture.md`.
+
+### Fixed
+
+- opencode's file search (glob and grep) failed in the sandbox: it tried
+  to download ripgrep, and the sandbox has no internet access. The sandbox
+  image now includes ripgrep. Run `coder build` to get it.
+- aider, opencode, and Claude Code tried update checks, analytics, and
+  downloads at startup that always fail in the sandbox, which slowed
+  them down and filled their output with network errors. The sandbox
+  image now turns those off.
 
 ### Security
 
