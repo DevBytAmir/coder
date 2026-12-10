@@ -7,6 +7,8 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Release notes on GitHub are now the version's section of this
+  changelog.
 - The README is shorter: install and a quick start come first, and the
   details moved to `docs/usage.md`, `docs/automation.md`, and
   `docs/architecture.md`.

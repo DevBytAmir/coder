@@ -60,4 +60,5 @@ validate --strict plugins/coder`, and try it in a session with `claude
    bottom.
 3. Commit, then tag and push: `git tag vX.Y.Z && git push origin main vX.Y.Z`.
    The release workflow builds the binaries, publishes them with
-   `SHA256SUMS.txt`, and the install scripts pick up the new release.
+   `SHA256SUMS.txt` and the version's CHANGELOG section as the release
+   notes, and the install scripts pick up the new release.
