@@ -5,6 +5,11 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security
+
+- Updated `serde_json` to 1.0.157 for RUSTSEC-2026-0649 and
+  RUSTSEC-2026-0650, and `pin-project-lite` off a yanked release.
+
 ## [0.6.0] - 2026-11-24
 
 ### Added
