@@ -11,8 +11,8 @@ auth_header_prefix = ""              # default "Bearer"; Anthropic uses the raw 
 [providers.nim]
 upstream = "https://integrate.api.nvidia.com/v1"
 wire_format = "openai_chat_completions"
-default_model = "meta/muse-glimmer-30b"  # NVIDIA's catalog changes; run `coder models refresh nim`
-                                          # and edit this if it ever 404s/410s
+# NVIDIA's catalog changes; run `coder models refresh nim` and edit this if it 404s/410s
+default_model = "nvidia/nemotron-3.5-lightning-30b-a3b"
 
 [providers.ollama]
 upstream = "http://host.containers.internal:11434/v1"

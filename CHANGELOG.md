@@ -32,6 +32,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   downloads at startup that always fail in the sandbox, which slowed
   them down and filled their output with network errors. The sandbox
   image now turns those off.
+- The default NIM model was retired by NVIDIA, so `coder run --provider
+  nim` failed without `--model`. New configs use
+  `nvidia/nemotron-3.5-lightning-30b-a3b`; in an existing
+  `providers.toml`, change `default_model` under `[providers.nim]`.
 
 ### Security
 
