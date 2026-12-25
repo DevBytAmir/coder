@@ -166,6 +166,9 @@ mod tests {
         assert!(!remote
             .extra_env
             .contains_key("CLAUDE_CODE_MAX_CONTEXT_TOKENS"));
+        let fixed = remote.fixed_cli_args();
+        assert!(fixed.contains(&"--plugin-dir".to_string()));
+        assert!(!fixed.contains(&"--model".to_string()));
     }
 
     #[test]

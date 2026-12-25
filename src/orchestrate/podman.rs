@@ -449,8 +449,9 @@ pub fn run_tool_args(
     args.push(tool.image.clone());
     args.push(tool.binary.clone());
 
-    if let Some(model) = model {
-        args.extend(tool.model_cli_args(model));
+    match model {
+        Some(model) => args.extend(tool.model_cli_args(model)),
+        None => args.extend(tool.fixed_cli_args()),
     }
 
     (args, env)

@@ -81,6 +81,17 @@ impl ToolConfig {
     /// The CLI args that select `model` in this tool.
     #[must_use]
     pub fn model_cli_args(&self, model: &str) -> Vec<String> {
+        self.template_args(model, true)
+    }
+
+    /// The template's args that do not name a model, for a run with no model resolved.
+    /// A flag whose value holds `{model}` is dropped with it.
+    #[must_use]
+    pub fn fixed_cli_args(&self) -> Vec<String> {
+        self.template_args("", false)
+    }
+
+    fn template_args(&self, model: &str, with_model: bool) -> Vec<String> {
         let template = match &self.model_args {
             Some(t) => t.as_str(),
             None => match self.binary.as_str() {
@@ -91,10 +102,18 @@ impl ToolConfig {
                 _ => "--model {model}",
             },
         };
-        template
-            .split_whitespace()
-            .map(|part| part.replace("{model}", model))
-            .collect()
+        let parts: Vec<&str> = template.split_whitespace().collect();
+        let mut args = Vec::new();
+        for (i, part) in parts.iter().enumerate() {
+            let next_has_model = parts.get(i + 1).is_some_and(|n| n.contains("{model}"));
+            if !with_model
+                && (part.contains("{model}") || (part.starts_with('-') && next_has_model))
+            {
+                continue;
+            }
+            args.push(part.replace("{model}", model));
+        }
+        args
     }
 }
 
@@ -210,6 +229,17 @@ mod tests {
             WireFormat::OpenAiChatCompletions
         );
         assert!(tool("mystery").native_wire_format().is_err());
+    }
+
+    #[test]
+    fn fixed_cli_args_drop_only_the_model_flag() {
+        assert_eq!(tool("claude").fixed_cli_args(), Vec::<String>::new());
+        assert_eq!(tool("aider").fixed_cli_args(), Vec::<String>::new());
+        let mut t = tool("claude");
+        t.model_args = Some("--model {model} --tools Bash,Read -x".into());
+        assert_eq!(t.fixed_cli_args(), vec!["--tools", "Bash,Read", "-x"]);
+        t.model_args = Some("--tools Bash --model={model}".into());
+        assert_eq!(t.fixed_cli_args(), vec!["--tools", "Bash"]);
     }
 
     #[test]
