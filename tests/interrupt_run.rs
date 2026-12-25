@@ -45,7 +45,8 @@ fn coder(home: &Path, fake: &Path) -> Command {
 #[test]
 fn a_signal_while_the_container_is_being_made_leaves_none() {
     let home = tempfile::tempdir().unwrap();
-    let project = tempfile::tempdir().unwrap();
+    // not the system temp dir: the guard refuses it on macOS
+    let project = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
     let fake = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(fake.path().join("bin")).unwrap();
     std::fs::create_dir_all(fake.path().join("containers")).unwrap();

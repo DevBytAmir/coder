@@ -35,7 +35,8 @@ fn coder(home: &Path, fake: &Path) -> Command {
 
 fn setup() -> (tempfile::TempDir, tempfile::TempDir, tempfile::TempDir) {
     let home = tempfile::tempdir().unwrap();
-    let project = tempfile::tempdir().unwrap();
+    // not the system temp dir: the guard refuses it on macOS
+    let project = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
     let fake = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(fake.path().join("bin")).unwrap();
     let podman = fake.path().join("bin/podman");
