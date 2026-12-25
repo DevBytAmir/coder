@@ -1,0 +1,5 @@
+{
+  "name": "coder-sandbox",
+  "version": "0.1.0",
+  "description": "Short skills that tell a small local model what the coder sandbox is and how to use its tools."
+}

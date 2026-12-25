@@ -16,7 +16,7 @@ coder run claude --provider anthropic -C /abs/path/to/project --yes --timeout 30
   with exit code 64 instead of prompting.
 - Arguments after `--` go to the tool unchanged, so use the tool's own
   one-shot mode: `claude -p "..."`, `aider --message "..."
-  --no-auto-commits`, `opencode run --auto "..."`. opencode needs
+  --no-auto-commits`, `opencode run --auto "..."`, `pi -p "..."`. opencode needs
   `--auto` because the sandbox config makes edits ask first, and a
   one-shot run has no one to ask; its deny rules still apply. Redirect
   stdin from `/dev/null` so a tool that reads piped input can't block

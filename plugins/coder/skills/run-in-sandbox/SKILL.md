@@ -1,6 +1,6 @@
 ---
 name: run-in-sandbox
-description: Use when a coding task on a local repository should be handed to an autonomous agent (`claude`, `aider`, or `opencode`) running in the coder sandbox, when the user says to "use coder" or "run it sandboxed", or wants an agent working on a repo without access to real provider API keys.
+description: Use when a coding task on a local repository should be handed to an autonomous agent (`claude`, `aider`, `opencode`, or `pi`) running in the coder sandbox, when the user says to "use coder" or "run it sandboxed", or wants an agent working on a repo without access to real provider API keys.
 allowed-tools: Bash(coder doctor *) Bash(coder run *) Bash(podman ps *)
 ---
 
@@ -51,6 +51,7 @@ run, wait for it, and review what it changed.
    | `claude` | Anthropic-format (`anthropic`) | `-- -p "<task>"` |
    | `aider` | OpenAI-format (e.g. `nim`, `ollama`, `openrouter`) | `-- --message "<task>" --no-auto-commits` |
    | `opencode` | OpenAI-format | `-- run --auto "<task>"` |
+| `pi` | OpenAI-format | `-- -p "<task>"` |
 
    `--provider` is required when more than one provider is configured.
 3. **Check the exit code:**

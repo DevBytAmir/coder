@@ -52,6 +52,27 @@ project_root = "cwd"
 data_volume = "claude-data:/home/coder/.claude"
 wire_format = "anthropic_messages"
 model_args = "--model {model}"
+
+# Claude Code for open models behind an Anthropic-format gateway such as OpenRouter's
+# /api endpoint, where windows are large: no window cap, and the skills plugin is on.
+# The system prompt and the plugin are baked into the image (containers/sandbox).
+[tools.claude-remote]
+image = "coder-sandbox"
+binary = "claude"
+project_root = "cwd"
+data_volume = "claude-data:/home/coder/.claude"
+wire_format = "anthropic_messages"
+model_args = "--model {model} --system-prompt-file /etc/coder/claude-system-prompt.txt --tools Bash,Read,Edit,Write,Skill --plugin-dir /etc/coder/claude-plugin"
+extra_env = { CLAUDE_CODE_DISABLE_WORKFLOWS = "1", ENABLE_TOOL_SEARCH = "false" }
+
+# Pi: a small agent with a short prompt and four tools. Its models.json is written at start
+# (containers/sandbox/coder-entrypoint.sh); the proxy swaps the `default` model for the real one.
+[tools.pi]
+image = "coder-sandbox"
+binary = "pi"
+project_root = "cwd"
+wire_format = "openai_chat_completions"
+model_args = "--provider coder --model default"
 "#;
 
 /// # Errors
@@ -123,8 +144,43 @@ mod tests {
         let path = dir.path().join("tools.toml");
         write_default_tools_if_missing(&path).unwrap();
         let tools = load_tools(&path).unwrap();
-        for name in ["aider", "opencode", "claude"] {
+        for name in ["aider", "opencode", "claude", "claude-remote", "pi"] {
             assert!(tools.contains_key(name), "missing tool: {name}");
         }
+    }
+
+    #[test]
+    fn claude_remote_is_claude_with_the_skills_plugin_and_no_window_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tools.toml");
+        write_default_tools_if_missing(&path).unwrap();
+        let tools = load_tools(&path).unwrap();
+        let remote = &tools["claude-remote"];
+        assert_eq!(remote.binary, "claude");
+        assert_eq!(remote.data_volume, tools["claude"].data_volume);
+        assert!(remote
+            .model_args
+            .as_deref()
+            .unwrap()
+            .contains("--plugin-dir"));
+        assert!(!remote
+            .extra_env
+            .contains_key("CLAUDE_CODE_MAX_CONTEXT_TOKENS"));
+    }
+
+    #[test]
+    fn pi_speaks_openai_chat_through_the_placeholder_model() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tools.toml");
+        write_default_tools_if_missing(&path).unwrap();
+        let pi = &load_tools(&path).unwrap()["pi"];
+        assert_eq!(
+            pi.native_wire_format().unwrap(),
+            crate::config::providers::WireFormat::OpenAiChatCompletions
+        );
+        assert_eq!(
+            pi.model_cli_args("anything"),
+            ["--provider", "coder", "--model", "default"]
+        );
     }
 }

@@ -12,7 +12,7 @@
 
 </div>
 
-`coder` starts aider, opencode, or Claude Code in a rootless podman
+`coder` starts aider, opencode, Claude Code, or Pi in a rootless podman
 container against your project. The agent talks to your LLM provider
 (Anthropic, NVIDIA NIM, Ollama, OpenRouter) through a proxy that holds
 the real keys. The agent only ever gets a short-lived session token, and

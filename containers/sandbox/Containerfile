@@ -5,7 +5,7 @@ FROM docker.io/library/node:22-slim
 # internet access. Debian names fd `fdfind`; the link gives it its usual name.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       curl git ca-certificates ripgrep fd-find jq \
-      python3 python3-venv make patch procps less file tree zip unzip xz-utils \
+      python3 python3-venv python3-pytest make patch procps less file tree zip unzip xz-utils \
     && ln -s /usr/bin/fdfind /usr/local/bin/fd \
     && rm -rf /var/lib/apt/lists/*
 
@@ -24,6 +24,8 @@ RUN curl -LsSf https://aider.chat/install.sh | sh
 # coder user's own (already-on-PATH) ~/.local so a non-root `npm install -g` works.
 RUN npm config set prefix "${HOME}/.local"
 RUN npm install -g @anthropic-ai/claude-code
+# Pi coding agent (needs Node >= 22.19). --ignore-scripts: no install-time code.
+RUN npm install -g --ignore-scripts @earendil-works/pi-coding-agent
 # Language servers opencode uses to show the agent type errors after each edit. It would
 # otherwise try to download them at run time.
 RUN npm install -g typescript typescript-language-server pyright
@@ -39,7 +41,8 @@ ENV OPENCODE_DISABLE_AUTOUPDATE=1 \
     AIDER_ANALYTICS_DISABLE=true \
     LITELLM_LOCAL_MODEL_COST_MAP=True \
     DISABLE_AUTOUPDATER=1 \
-    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+    PI_OFFLINE=1
 # opencode starts language servers only when its config asks for them. Set here rather than
 # in opencode.jsonc, which `coder models refresh` regenerates.
 ENV OPENCODE_CONFIG_CONTENT='{"lsp":true}'
@@ -56,5 +59,17 @@ USER root
 RUN mkdir -p /etc/claude-code && ln -s /etc/coder/AGENTS.md /etc/claude-code/CLAUDE.md
 USER coder
 ENV AIDER_READ=/etc/coder/AGENTS.md
+# Don't leave __pycache__ files in the user's project when the agent runs Python.
+ENV PYTHONDONTWRITEBYTECODE=1
+
+# Skip first-run onboarding in disposable containers using an external provider.
+RUN printf '%s\n' '{"hasCompletedOnboarding":true}' > "${HOME}/.claude.json"
+
+COPY --chown=coder:coder claude-system-prompt.txt /etc/coder/claude-system-prompt.txt
+# Skills for Claude Code, loaded with --plugin-dir: ~/.claude is a volume, so skills can't live there.
+COPY --chown=coder:coder claude-plugin/ /etc/coder/claude-plugin/
+
+COPY --chmod=755 coder-entrypoint.sh /usr/local/bin/coder-entrypoint
+ENTRYPOINT ["/usr/local/bin/coder-entrypoint"]
 
 WORKDIR /workspace

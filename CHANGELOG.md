@@ -7,6 +7,15 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Pi (`pi`) in the sandbox and in the default `tools.toml`. A new
+  `coder-entrypoint` writes Pi's provider config from the proxy
+  environment at start and fails early with a clear error if it is missing.
+  Other tools pass through it unchanged.
+- `claude-remote` in the default `tools.toml`: Claude Code with a short
+  system prompt, ten skills, and no context-window cap, for open models behind
+  an Anthropic-format endpoint.
+- `pytest` in the sandbox. Python no longer leaves `__pycache__` files in the
+  project, and Claude Code skips its onboarding and trust prompts.
 - More tools in the sandbox: `python3` (with `venv`), `fd`, `jq`, `make`,
   `patch`, `ps`, `less`, `file`, `tree`, `zip`, `unzip`, and `xz`.
 - Language servers for TypeScript and Python in the sandbox, and opencode

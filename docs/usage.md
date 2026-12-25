@@ -25,7 +25,11 @@ first time and reuses it after; `--fetch` downloads it again, and
 
 The `coder-sandbox` image is Debian with Node.js 22, and has:
 
-- the agents: aider, opencode, and Claude Code
+- the agents: aider, opencode, Claude Code, and Pi
+- for Claude Code, a short system prompt tuned for small models and a plugin of
+  ten skills (`/etc/coder/claude-plugin`). `claude` uses neither; the
+  `claude-remote` tool in `tools.toml` turns both on, for open models with large
+  windows behind an Anthropic-format endpoint such as OpenRouter's
 - `git`, `rg` (ripgrep), `fd`, `jq`, `curl`, `make`, `patch`, `diff`,
   `tree`, `less`, `file`, `ps`, `zip`, `unzip`, `xz`
 - `node`, `npm`, `npx`, `python3` (with `venv`), and `uv`
