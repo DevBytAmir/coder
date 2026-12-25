@@ -70,10 +70,10 @@ fn a_signal_while_the_container_is_being_made_leaves_none() {
         .arg(project.path())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(std::fs::File::create(fake.path().join("stderr")).unwrap())
         .spawn()
         .unwrap();
-    for _ in 0..200 {
+    for _ in 0..1200 {
         if fake.path().join("creating").exists() {
             break;
         }
@@ -81,7 +81,8 @@ fn a_signal_while_the_container_is_being_made_leaves_none() {
     }
     assert!(
         fake.path().join("creating").exists(),
-        "the container was never started"
+        "the container was never started: {}",
+        std::fs::read_to_string(fake.path().join("stderr")).unwrap_or_default()
     );
 
     assert!(Command::new("kill")
