@@ -312,6 +312,7 @@ dependencies = [
  "rpassword",
  "serde",
  "serde_json",
+ "shlex",
  "tar",
  "tempfile",
  "tokio",

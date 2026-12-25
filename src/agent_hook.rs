@@ -86,24 +86,35 @@ pub fn deny_reason(input: &HookInput, config_dir: &Path) -> Option<&'static str>
                 || same_file(&path, config_dir)
                 || (prints_content && resolve_lexical(&secrets).starts_with(resolve_lexical(&path)))
         }
-        Action::Shell(command) => {
-            let command = command.replace('\\', "/");
-            // Windows ignores case in paths and program names
-            let command = if cfg!(windows) {
-                command.to_ascii_lowercase()
-            } else {
-                command
-            };
-            if runs_coder_init(&command) {
-                return Some(INIT_REASON);
-            }
-            if exposes_proxy_env(&command) {
-                return Some(PROXY_ENV_REASON);
-            }
-            touches_secrets(&command, same_file(cwd, config_dir))
-        }
+        Action::Shell(command) => return shell_deny_reason(command, same_file(cwd, config_dir)),
     };
     denied.then_some(SECRETS_REASON)
+}
+
+/// Why to deny a shell command, checked both as written and with its quoting removed,
+/// so `c'o'der init` is caught like `coder init`. The written form still counts, so a
+/// command inside a quoted string (`bash -c 'coder init'`) is caught too.
+fn shell_deny_reason(command: &str, cwd_is_config_dir: bool) -> Option<&'static str> {
+    let unquoted = shlex::split(command).map(|words| words.join(" "));
+    for form in std::iter::once(command.to_string()).chain(unquoted) {
+        let form = form.replace('\\', "/");
+        // Windows ignores case in paths and program names
+        let form = if cfg!(windows) {
+            form.to_ascii_lowercase()
+        } else {
+            form
+        };
+        if runs_coder_init(&form) {
+            return Some(INIT_REASON);
+        }
+        if exposes_proxy_env(&form) {
+            return Some(PROXY_ENV_REASON);
+        }
+        if touches_secrets(&form, cwd_is_config_dir) {
+            return Some(SECRETS_REASON);
+        }
+    }
+    None
 }
 
 /// The `PreToolUse` JSON that denies the call with `reason`.
@@ -158,8 +169,16 @@ fn touches_secrets(command: &str, cwd_is_config_dir: bool) -> bool {
     }
     command.match_indices(".config/coder").any(|(at, needle)| {
         let rest = &command[at + needle.len()..];
-        !READABLE_CONFIG.iter().any(|ok| rest.starts_with(ok))
+        !READABLE_CONFIG.iter().any(|ok| rest.starts_with(ok)) || climbs(rest)
     })
+}
+
+/// Whether the path that starts `rest` has a `..` part, which can lead from a readable
+/// file or folder back to the secrets.
+fn climbs(rest: &str) -> bool {
+    rest.split(|c: char| c.is_whitespace() || ";|&<>()".contains(c))
+        .next()
+        .is_some_and(|path| path.split('/').any(|part| part == ".."))
 }
 
 fn runs_coder_init(command: &str) -> bool {
@@ -310,6 +329,37 @@ mod tests {
         }
         let in_config_dir = check("Bash", json!({ "command": "cat secrets.env" }), CONFIG);
         assert_eq!(in_config_dir, Some(SECRETS_REASON));
+    }
+
+    #[test]
+    fn quoting_inside_a_word_does_not_hide_it() {
+        assert_eq!(bash("c'o'der init"), Some(INIT_REASON));
+        assert_eq!(bash("co\"\"der init"), Some(INIT_REASON));
+        assert_eq!(bash("c\\oder init"), Some(INIT_REASON));
+        assert_eq!(bash("bash -c 'coder init'"), Some(INIT_REASON));
+        assert_eq!(
+            bash("podman exec coder-pro'xy' env"),
+            Some(PROXY_ENV_REASON)
+        );
+        assert_eq!(
+            bash("cat ~/.config/co'der'/secrets.env"),
+            Some(SECRETS_REASON)
+        );
+        assert_eq!(bash("echo 'coder run is fine'"), None);
+    }
+
+    #[test]
+    fn a_readable_path_cannot_climb_back_to_the_secrets_file() {
+        for command in [
+            "cat ~/.config/coder/models/../secrets.env",
+            "cat ~/.config/coder/providers.toml/../secrets.env",
+            "cat ~/.config/coder/models/'..'/secrets.env",
+            "cat ~/.config/coder/models/..;echo",
+        ] {
+            assert_eq!(bash(command), Some(SECRETS_REASON), "{command}");
+        }
+        // `..` elsewhere in the command is nobody's business
+        assert_eq!(bash("cat ~/.config/coder/tools.toml ../notes.txt"), None);
     }
 
     #[test]

@@ -25,6 +25,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The plugin's hook now also catches commands whose words are split by
+  shell quoting, such as `c'o'der init` or `podman exec coder-pro'xy'`.
+- The agent hook let a shell command reach the secrets file through a
+  readable path, such as `~/.config/coder/models/../secrets.env`.
 - opencode's file search (glob and grep) failed in the sandbox: it tried
   to download ripgrep, and the sandbox has no internet access. The sandbox
   image now includes ripgrep. Run `coder build` to get it.
