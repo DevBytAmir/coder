@@ -26,7 +26,7 @@ coder run claude --provider anthropic -C /abs/path/to/project --yes --timeout 30
   `--timeout` is also set 30 seconds later, so the container is killed
   even if `coder` itself dies first.
 - SIGINT, SIGTERM, or SIGHUP to `coder` revokes the session token and
-  stops the container.
+  stops the container, even one podman is still creating.
 - Each run's container is named `coder-run-<tool>-<id>` and labelled
   `coder.run`: `podman ps --filter label=coder.run` lists active runs.
 - Optional per-tool resource limits in `tools.toml`, checked by

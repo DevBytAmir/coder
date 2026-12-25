@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::Path;
-use std::process::{Command, ExitStatus, Output, Stdio};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::config::providers::{ProviderConfig, WireFormat};
@@ -267,6 +268,55 @@ const CLIENT_EXIT_GRACE: Duration = Duration::from_secs(5);
 const BACKSTOP_MARGIN: Duration = Duration::from_secs(30);
 const TIMEOUT_POLL: Duration = Duration::from_millis(200);
 
+/// Set by an interrupt handler as soon as it starts: no new work may begin from then on.
+pub static STOPPING: AtomicBool = AtomicBool::new(false);
+
+/// Set once [`end_container`] has finished.
+static ENDED: AtomicBool = AtomicBool::new(false);
+
+/// The longest [`wait_until_ended`] waits.
+const END_WAIT: Duration = Duration::from_secs(60);
+
+/// Before exiting: wait for a stop that's under way to finish. Without it the process can
+/// exit while `podman stop` is half done, which leaves the container in limbo.
+pub fn wait_until_ended() {
+    let deadline = Instant::now() + END_WAIT;
+    while STOPPING.load(Ordering::SeqCst) && !ENDED.load(Ordering::SeqCst) {
+        if Instant::now() >= deadline {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// The `podman run` client that makes this process's container; 0 while there is none.
+static CLIENT: AtomicU32 = AtomicU32::new(0);
+
+/// Note the `podman run` client `child`, which makes `container`. If a stop was asked for
+/// before it existed, end the container now: nobody else would.
+pub fn track_client(child: &Child, container: &str) {
+    CLIENT.store(child.id(), Ordering::SeqCst);
+    if STOPPING.load(Ordering::SeqCst) {
+        end_container(container);
+    }
+}
+
+/// Stop `container` for good. Stopping alone does nothing while the container is still
+/// being made, and the client would go on to make it, so the client is killed first.
+pub fn end_container(container: &str) {
+    #[cfg(unix)]
+    if let Ok(pid) = libc::pid_t::try_from(CLIENT.load(Ordering::SeqCst)) {
+        if pid > 0 {
+            // SAFETY: SIGKILL to the pid of a child this process started has no effect on
+            // its own memory; a pid that has exited already just fails.
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+        }
+    }
+    let _ = exec_podman(&stop_container_args(container, STOP_GRACE), &[]);
+    let _ = exec_podman(&remove_container_args(container), &[]);
+    ENDED.store(true, Ordering::SeqCst);
+}
+
 /// One `coder run` tool container: a unique name, so parallel runs don't collide and
 /// `--timeout`/signals stop exactly this container, and an optional hard time limit.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -505,6 +555,7 @@ pub fn run_podman_attached_with_timeout(
         .args(args)
         .envs(env.iter().map(|(k, v)| (k, v)))
         .spawn()?;
+    track_client(&child, &container.name);
     let Some(timeout) = container.timeout else {
         return Ok(RunOutcome::Exited(child.wait()?));
     };

@@ -4,6 +4,8 @@ mod proxy_entrypoint;
 use std::collections::HashMap;
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
+use std::sync::Mutex;
 
 use anyhow::{bail, Context, Result};
 use clap::Parser;
@@ -18,12 +20,13 @@ use coder::config::tools::{load_tools, ToolConfig};
 use coder::exit::{self, ExitError};
 use coder::orchestrate::guard::{guard_confirm, is_refused_dir, Confirmation};
 use coder::orchestrate::podman::{
-    build_proxy_image_args, build_sandbox_image_args, exec_podman, network_create_args,
-    network_exists_args, network_is_internal_args, network_rm_args, parse_probe_output,
-    provider_probe_args, proxy_admin_args, proxy_admin_revoke_args, proxy_down_args,
-    proxy_exists_args, proxy_status_args, proxy_up_args, proxy_up_env, run_podman_attached,
-    run_podman_attached_with_timeout, run_tool_args, stop_container_args, validate_bind_source,
-    RunContainer, RunOutcome, EGRESS_NETWORK, NETWORK, REVOKE_TOKEN_ENV, STOP_GRACE,
+    build_proxy_image_args, build_sandbox_image_args, end_container, exec_podman,
+    network_create_args, network_exists_args, network_is_internal_args, network_rm_args,
+    parse_probe_output, provider_probe_args, proxy_admin_args, proxy_admin_revoke_args,
+    proxy_down_args, proxy_exists_args, proxy_status_args, proxy_up_args, proxy_up_env,
+    run_podman_attached, run_podman_attached_with_timeout, run_tool_args, validate_bind_source,
+    wait_until_ended, RunContainer, RunOutcome, EGRESS_NETWORK, NETWORK, REVOKE_TOKEN_ENV,
+    STOPPING,
 };
 use coder::orchestrate::project_root::{existing_file_arg, resolve_project_dir};
 use coder::orchestrate::select::resolve_provider_for_run;
@@ -281,15 +284,26 @@ fn mint_session_token(provider: &str, model: Option<&str>) -> Result<String> {
         .to_string())
 }
 
+/// This process's session token, once it has one, for the interrupt handler to revoke.
+/// Held while the token is being minted, so a signal that arrives mid-mint waits for the
+/// token instead of leaving it valid.
+static SESSION_TOKEN: Mutex<Option<String>> = Mutex::new(None);
+
 /// SIGINT/SIGTERM/SIGHUP end the process without unwinding, so `TokenGuard::drop` never
-/// runs: revoke here too, and stop the container so a run killed by its caller doesn't
-/// carry on in the background. Best-effort; the Drop path still covers normal exits.
-fn install_interrupt_handler(token: &str, container_name: &str) {
-    let token = token.to_string();
+/// runs. Revoke here too, and end the container even while it is still being made.
+/// Installed before the token exists, so no signal leaves a valid token behind.
+fn install_interrupt_handler(container_name: &str) {
     let container_name = container_name.to_string();
     let _ = ctrlc::set_handler(move || {
-        revoke_token(&token);
-        let _ = exec_podman(&stop_container_args(&container_name, STOP_GRACE), &[]);
+        STOPPING.store(true, Ordering::SeqCst);
+        let token = SESSION_TOKEN
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let Some(token) = token {
+            revoke_token(&token);
+        }
+        end_container(&container_name);
         std::process::exit(exit::INTERRUPTED);
     });
 }
@@ -377,13 +391,19 @@ fn do_run(args: &RunArgs) -> Result<i32> {
         do_proxy_up(None)?;
     }
 
-    let token = mint_session_token(&provider_name, session_model.as_deref())?;
+    install_interrupt_handler(&container.name);
+    let token = {
+        let mut slot = SESSION_TOKEN
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let token = mint_session_token(&provider_name, session_model.as_deref())?;
+        *slot = Some(token.clone());
+        token
+    };
 
     let _guard = TokenGuard {
         token: token.clone(),
     };
-
-    install_interrupt_handler(&token, &container.name);
 
     let (mut podman_args, podman_env) = run_tool_args(
         tool,
@@ -1119,6 +1139,7 @@ fn run_cli() -> Result<()> {
         Command::Init => do_init(),
         Command::Run(args) => {
             let code = do_run(&args)?;
+            wait_until_ended();
             std::process::exit(code)
         }
         Command::ProxyServe => {

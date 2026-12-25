@@ -29,6 +29,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   shell quoting, such as `c'o'der init` or `podman exec coder-pro'xy'`.
 - The agent hook let a shell command reach the secrets file through a
   readable path, such as `~/.config/coder/models/../secrets.env`.
+- Ctrl-C or SIGTERM while `coder run` was still making the tool's container
+  left that container running afterwards, with its session token revoked.
+  The interrupt handler now starts before the token is minted, and ends the
+  container even while podman is still creating it.
 - opencode's file search (glob and grep) failed in the sandbox: it tried
   to download ripgrep, and the sandbox has no internet access. The sandbox
   image now includes ripgrep. Run `coder build` to get it.
