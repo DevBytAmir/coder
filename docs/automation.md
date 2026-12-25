@@ -21,6 +21,14 @@ coder run claude --provider anthropic -C /abs/path/to/project --yes --timeout 30
   one-shot run has no one to ask; its deny rules still apply. Redirect
   stdin from `/dev/null` so a tool that reads piped input can't block
   on it.
+- `--prompt-file <file>` (or `--task-file`) gives the tool its task in
+  its one-shot mode: `claude -p`, `opencode run` and `pi -p` read it on
+  stdin, aider gets `--message-file`. The task doesn't appear in argv.
+  It grants no permissions, so still pass what the tool needs after `--`,
+  such as `--auto` for opencode, or `--yes-always` for aider. The file
+  must be a regular UTF-8 file of at most 1 MiB, and can't be one of
+  coder's own config files. coder keeps a private copy for the length of
+  the run, so you may delete the file once the run has started.
 - `--timeout <D>` (`90`, `90s`, `30m`, `2h`) stops the tool container
   once it elapses, giving it 10 seconds to exit cleanly. Podman's own
   `--timeout` is also set 30 seconds later, so the container is killed

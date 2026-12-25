@@ -32,6 +32,7 @@ use coder::orchestrate::project_root::{existing_file_arg, resolve_project_dir};
 use coder::orchestrate::select::resolve_provider_for_run;
 use coder::orchestrate::sorted_joined;
 use coder::paths;
+use coder::run_options::Prompt;
 use coder::secrets::{FileSource, SecretsSource};
 use coder::source_fetch::{fetch_source, find_existing_checkout, looks_like_source_checkout};
 
@@ -308,6 +309,39 @@ fn install_interrupt_handler(container_name: &str) {
     });
 }
 
+/// The `--prompt-file` prompt, if any, and whether the tool gets a terminal: not when the
+/// prompt takes its stdin.
+fn load_prompt(args: &RunArgs, tool: &ToolConfig) -> Result<(Option<Prompt>, bool)> {
+    let prompt = args
+        .prompt_file
+        .as_deref()
+        .map(|path| Prompt::load(path, tool, &[config_dir()?]))
+        .transpose()?;
+    let tty = prompt.as_ref().is_none_or(|p| !p.takes_stdin())
+        && std::io::stdin().is_terminal()
+        && std::io::stdout().is_terminal();
+    Ok((prompt, tty))
+}
+
+/// Add the prompt to the tool's `podman run` arguments. Returns the file the container
+/// reads as its stdin, if the prompt goes there; a dry run opens nothing.
+fn apply_prompt(
+    podman_args: &mut Vec<String>,
+    tool: &ToolConfig,
+    prompt: Option<&Prompt>,
+    dry_run: bool,
+) -> Result<Option<std::fs::File>> {
+    let Some(prompt) = prompt else {
+        return Ok(None);
+    };
+    prompt.apply(podman_args, tool, dry_run);
+    if dry_run {
+        Ok(None)
+    } else {
+        prompt.stdin()
+    }
+}
+
 /// Returns the tool container's exit code.
 fn do_run(args: &RunArgs) -> Result<i32> {
     let providers = load_or_init_providers()?;
@@ -345,6 +379,7 @@ fn do_run(args: &RunArgs) -> Result<i32> {
         .into());
     }
     validate_bind_source(&project_dir)?;
+    let (prompt, tty) = load_prompt(args, tool)?;
 
     if args.dry_run {
         let extra_args = combine_extra_args(rewritten, &args.extra_args);
@@ -355,9 +390,10 @@ fn do_run(args: &RunArgs) -> Result<i32> {
             "<session-token>",
             provider,
             cli_model.as_deref(),
-            std::io::stdin().is_terminal() && std::io::stdout().is_terminal(),
+            tty,
             &container,
         );
+        apply_prompt(&mut podman_args, tool, prompt.as_ref(), true)?;
         podman_args.extend(extra_args);
         println!("podman {}", podman_args.join(" "));
         for (name, value) in &podman_env {
@@ -411,13 +447,14 @@ fn do_run(args: &RunArgs) -> Result<i32> {
         &token,
         provider,
         cli_model.as_deref(),
-        std::io::stdin().is_terminal() && std::io::stdout().is_terminal(),
+        tty,
         &container,
     );
+    let input = apply_prompt(&mut podman_args, tool, prompt.as_ref(), false)?;
     podman_args.extend(extra_args);
 
     // inherit the terminal rather than capturing output
-    match run_podman_attached_with_timeout(&podman_args, &podman_env, &container)? {
+    match run_podman_attached_with_timeout(&podman_args, &podman_env, &container, input)? {
         RunOutcome::Exited(status) => Ok(exit::from_status(status)),
         RunOutcome::TimedOut => {
             eprintln!("coder: timed out, stopped {}", container.name);

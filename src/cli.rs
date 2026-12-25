@@ -149,6 +149,11 @@ pub struct RunArgs {
     /// Working directory
     #[arg(short = 'C')]
     pub dir: Option<PathBuf>,
+    /// Give the tool its task from a file, in its one-shot mode (claude and pi `-p`,
+    /// `opencode run`, aider `--message-file`), so a long task doesn't travel through
+    /// argv. Grants the tool no permissions: pass those after `--`
+    #[arg(long, visible_alias = "task-file", value_name = "FILE")]
+    pub prompt_file: Option<PathBuf>,
     /// Sandbox the project directory without the confirmation prompt (for scripts and
     /// agents). Requires an explicit -C. Never overrides the refusal of `$HOME`, `/`,
     /// and other dangerous directories.

@@ -541,7 +541,8 @@ pub enum RunOutcome {
 }
 
 /// Like [`run_podman_attached`], but once `container.timeout` elapses the container is
-/// stopped (see [`STOP_GRACE`]) and [`RunOutcome::TimedOut`] is returned.
+/// stopped (see [`STOP_GRACE`]) and [`RunOutcome::TimedOut`] is returned. With `input`,
+/// the container reads that file as its stdin instead of this process's.
 ///
 /// # Errors
 ///
@@ -550,11 +551,15 @@ pub fn run_podman_attached_with_timeout(
     args: &[String],
     env: &[(String, String)],
     container: &RunContainer,
+    input: Option<std::fs::File>,
 ) -> anyhow::Result<RunOutcome> {
-    let mut child = Command::new("podman")
-        .args(args)
-        .envs(env.iter().map(|(k, v)| (k, v)))
-        .spawn()?;
+    let mut command = Command::new("podman");
+    command.args(args).envs(env.iter().map(|(k, v)| (k, v)));
+    if let Some(input) = input {
+        // the container reads this instead of the terminal
+        command.stdin(input);
+    }
+    let mut child = command.spawn()?;
     track_client(&child, &container.name);
     let Some(timeout) = container.timeout else {
         return Ok(RunOutcome::Exited(child.wait()?));
@@ -1052,7 +1057,7 @@ mod tests {
         .map(String::from)
         .to_vec();
         let started = Instant::now();
-        let outcome = run_podman_attached_with_timeout(&args, &[], &container).unwrap();
+        let outcome = run_podman_attached_with_timeout(&args, &[], &container, None).unwrap();
         assert!(matches!(outcome, RunOutcome::TimedOut), "{outcome:?}");
         assert!(
             started.elapsed() < Duration::from_secs(30),
@@ -1076,7 +1081,7 @@ mod tests {
             .map(String::from)
             .to_vec();
         let container = RunContainer::new("t", "unused", None);
-        let outcome = run_podman_attached_with_timeout(&args, &[], &container).unwrap();
+        let outcome = run_podman_attached_with_timeout(&args, &[], &container, None).unwrap();
         let RunOutcome::Exited(status) = outcome else {
             panic!("expected exit, got {outcome:?}");
         };

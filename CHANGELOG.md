@@ -11,6 +11,9 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `coder-entrypoint` writes Pi's provider config from the proxy
   environment at start and fails early with a clear error if it is missing.
   Other tools pass through it unchanged.
+- `coder run --prompt-file <file>` (alias `--task-file`) gives claude, pi,
+  opencode, or aider its task from a file in its one-shot mode, so a long
+  task doesn't travel through argv. See `docs/automation.md`.
 - `claude-remote` in the default `tools.toml`: Claude Code with a short
   system prompt, ten skills, and no context-window cap, for open models behind
   an Anthropic-format endpoint.
