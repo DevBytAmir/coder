@@ -80,14 +80,28 @@ configure_pi() {
     agent_dir="${HOME}/.pi/agent"
     mkdir -p "${agent_dir}"
 
-    CODER_MODELS_JSON="${agent_dir}/models.json" node <<'JS'
+    CODER_MODELS_JSON="${agent_dir}/models.json" \
+        CODER_PI_MODELS="${CODER_PI_MODELS:-/etc/coder/pi-models.json}" node <<'JS'
 const fs = require('node:fs');
-const {OPENAI_API_BASE: baseUrl, OPENAI_API_KEY: apiKey, PI_CONTEXT_WINDOW, CODER_MODELS_JSON: file} = process.env;
+const {OPENAI_API_BASE: baseUrl, OPENAI_API_KEY: apiKey, PI_CONTEXT_WINDOW, CODER_MODELS_JSON: file, CODER_PI_MODELS: listFile} = process.env;
 
 const contextWindow = Number(PI_CONTEXT_WINDOW || 16384);
 if (!Number.isInteger(contextWindow) || contextWindow <= 0) {
   console.error(`coder-entrypoint: error: PI_CONTEXT_WINDOW must be a positive integer, got "${PI_CONTEXT_WINDOW}"`);
   process.exit(1);
+}
+
+// The models `coder models refresh` found, baked in by `coder build`; none until then.
+let refreshed = [];
+try {
+  refreshed = JSON.parse(fs.readFileSync(listFile, 'utf8'))
+    .filter((m) => m.id !== 'default')
+    .map((m) => ({id: m.id, name: m.name || m.id, contextWindow, maxTokens: 4096}));
+} catch (e) {
+  if (e.code !== 'ENOENT') {
+    console.error(`coder-entrypoint: error: cannot read ${listFile}: ${e.message}`);
+    process.exit(1);
+  }
 }
 
 const config = {
@@ -96,7 +110,7 @@ const config = {
       baseUrl,
       api: 'openai-completions',
       apiKey,
-      models: [{id: 'default', name: 'coder session model', contextWindow, maxTokens: 4096}],
+      models: [{id: 'default', name: 'coder session model', contextWindow, maxTokens: 4096}, ...refreshed],
     },
   },
 };

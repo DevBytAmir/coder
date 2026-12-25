@@ -5,6 +5,17 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Pi has a model picker like opencode's. `coder models refresh` also writes
+  `~/.config/coder/pi-models.json`, `coder build` bakes it into the image, and
+  `coder-entrypoint` adds those models to Pi's `models.json` next to `default`.
+
+### Changed
+
+- Pi no longer pins the run's model when you give no `--model`, so its picker
+  can choose, as opencode's does. `--model` still pins it.
+
 ## [0.7.0] - 2026-12-25
 
 ### Added

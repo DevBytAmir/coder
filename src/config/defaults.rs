@@ -65,7 +65,8 @@ wire_format = "anthropic_messages"
 model_args = "--model {model} --system-prompt-file /etc/coder/claude-system-prompt.txt --tools Bash,Read,Edit,Write,Skill --plugin-dir /etc/coder/claude-plugin"
 extra_env = { CLAUDE_CODE_DISABLE_WORKFLOWS = "1", ENABLE_TOOL_SEARCH = "false" }
 
-# Pi: a small agent with a short prompt and four tools. Its models.json is written at start
+# Pi: a small agent with a short prompt and four tools. Its models.json (`default` plus the
+# models `coder models refresh` found) is written at start
 # (containers/sandbox/coder-entrypoint.sh); the proxy swaps the `default` model for the real one.
 [tools.pi]
 image = "coder-sandbox"
@@ -185,5 +186,6 @@ mod tests {
             pi.model_cli_args("anything"),
             ["--provider", "coder", "--model", "default"]
         );
+        assert!(!pi.takes_model_flag(), "Pi picks its model from its picker");
     }
 }

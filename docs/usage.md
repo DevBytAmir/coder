@@ -56,6 +56,7 @@ analytics, and downloads the agents would otherwise try at startup.
 | `~/.config/coder/secrets.env` | provider API keys (`chmod 600`) | you, or `coder init` |
 | `~/.config/coder/models/<provider>.json` | each provider's refreshed model list | `coder models refresh` |
 | `~/.config/coder/opencode.jsonc` | opencode's model picker, built from those lists | `coder models refresh`; `coder build` bakes it into the sandbox image |
+| `~/.config/coder/pi-models.json` | Pi's model picker, built from the same lists | `coder models refresh`; `coder build` bakes it into the sandbox image |
 | `~/.local/share/coder/source/<version>/` | container files and source the images are built from | `coder build`, outside a checkout |
 
 `coder doctor` prints the ones in use. Everything under

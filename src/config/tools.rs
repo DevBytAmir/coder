@@ -78,6 +78,13 @@ impl ToolConfig {
         Ok(())
     }
 
+    /// Whether the tool's CLI args depend on the model: false when the template is empty or
+    /// fixed (opencode, pi), so the tool picks its own model from its config.
+    #[must_use]
+    pub fn takes_model_flag(&self) -> bool {
+        self.model_cli_args("a") != self.model_cli_args("b")
+    }
+
     /// The CLI args that select `model` in this tool.
     #[must_use]
     pub fn model_cli_args(&self, model: &str) -> Vec<String> {
@@ -250,6 +257,16 @@ mod tests {
             t.native_wire_format().unwrap(),
             WireFormat::AnthropicMessages
         );
+    }
+
+    #[test]
+    fn only_a_template_that_names_the_model_takes_a_model_flag() {
+        assert!(tool("aider").takes_model_flag());
+        assert!(tool("claude").takes_model_flag());
+        assert!(!tool("opencode").takes_model_flag());
+        let mut t = tool("pi");
+        t.model_args = Some("--provider coder --model default".into());
+        assert!(!t.takes_model_flag());
     }
 
     #[test]

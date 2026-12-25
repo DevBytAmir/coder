@@ -247,9 +247,9 @@ fn combine_extra_args(rewritten: Vec<String>, extra_args: &[String]) -> Vec<Stri
 /// base URL, which upstream then rejects as an unknown model. So any tool that takes
 /// a model flag at all gets `session_model` pinned to the same bare value regardless
 /// of whether --model was explicit, and the proxy corrects the wire body to match. A
-/// tool whose template is empty (opencode: it manages its own model/options UI, no
-/// CLI flag at all) only gets `session_model` pinned if the user explicitly asked for
-/// one; otherwise its own /models picker chooses freely without being overridden.
+/// tool whose template doesn't name the model (opencode and pi: a model picker fed by
+/// `coder models refresh`, no model flag) only gets `session_model` pinned if the user
+/// explicitly asked for one; otherwise its own picker chooses freely.
 fn resolve_models(
     args: &RunArgs,
     provider: &ProviderConfig,
@@ -259,8 +259,7 @@ fn resolve_models(
         .model
         .clone()
         .or_else(|| provider.default_model.clone());
-    let tool_has_model_flag = !tool.model_cli_args("x").is_empty();
-    let session_model = if tool_has_model_flag {
+    let session_model = if tool.takes_model_flag() {
         cli_model.clone()
     } else {
         args.model.clone()
@@ -928,8 +927,8 @@ fn opencode_jsonc_path() -> Result<PathBuf> {
 
 /// The sandbox image's build context: `shipped` (`containers/sandbox`), or, when `coder
 /// models refresh` has generated an opencode config at `generated`, a temporary copy of
-/// `shipped` with that config in place of the shipped default. The temp dir must outlive
-/// the build.
+/// `shipped` with that config and Pi's model list in place of the defaults. The temp dir
+/// must outlive the build.
 fn sandbox_build_context(
     shipped: &Path,
     generated: &Path,
@@ -941,6 +940,11 @@ fn sandbox_build_context(
     copy_dir(shipped, staged.path())?;
     std::fs::copy(generated, staged.path().join("opencode.jsonc"))
         .with_context(|| format!("copying {}", generated.display()))?;
+    let pi_models = models::pi_models_path(generated.parent().unwrap_or(Path::new(".")));
+    if pi_models.is_file() {
+        std::fs::copy(&pi_models, staged.path().join("pi-models.json"))
+            .with_context(|| format!("copying {}", pi_models.display()))?;
+    }
     println!("using the model list from {}", generated.display());
     Ok((staged.path().to_path_buf(), Some(staged)))
 }
@@ -1216,6 +1220,13 @@ mod tests {
         let read = |name: &str| std::fs::read_to_string(context.join(name)).unwrap();
         assert_eq!(read("Containerfile"), "FROM x\n");
         assert_eq!(read("opencode.jsonc"), "generated");
+        assert!(!context.join("pi-models.json").exists());
+        std::fs::write(dir.path().join("pi-models.json"), "[1]").unwrap();
+        let (context, _staged) = sandbox_build_context(&shipped, &generated).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(context.join("pi-models.json")).unwrap(),
+            "[1]"
+        );
         assert_eq!(
             std::fs::read_to_string(shipped.join("opencode.jsonc")).unwrap(),
             "shipped",

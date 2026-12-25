@@ -222,28 +222,53 @@ fn humanize(id: &str) -> String {
     id.rsplit('/').next().unwrap_or(id).replace(['-', '_'], " ")
 }
 
-/// Fully regenerate `opencode.jsonc`'s `provider.coder.models` map from every
-/// provider's shared list under `<config_dir>/models/`. This OVERWRITES the file:
-/// any hand-tuned per-model `options`/`variants` you'd added are not preserved across
-/// a refresh; re-apply them after if you want them back.
-pub fn regenerate_opencode_config(opencode_jsonc_path: &Path, config_dir: &Path) -> Result<()> {
-    let all = read_all_shared_lists(config_dir)?;
-
-    // An id can appear in more than one provider's catalog; label it with every
-    // provider it came from so the picker shows which upstream(s) will accept it.
-    // your session is locked to one provider at `coder run --provider`, so a model
-    // label naming a DIFFERENT provider than your session will fail if you pick it.
+/// Every refreshed model id with its picker label, sorted by id. The label names every
+/// provider whose catalog has the id; a session is locked to one provider, so picking a
+/// model from another one fails.
+fn labelled_models(config_dir: &Path) -> Result<Vec<(String, String)>> {
     let mut providers_by_id: HashMap<String, Vec<String>> = HashMap::new();
-    for (provider, ids) in &all {
+    for (provider, ids) in read_all_shared_lists(config_dir)? {
         for id in ids {
             providers_by_id
-                .entry(id.clone())
+                .entry(id)
                 .or_default()
                 .push(provider.clone());
         }
     }
-    let mut ids: Vec<&String> = providers_by_id.keys().collect();
-    ids.sort();
+    let mut labelled: Vec<(String, String)> = providers_by_id
+        .into_iter()
+        .map(|(id, mut tags)| {
+            tags.sort();
+            let label = format!("[{}] {}", tags.join(", "), humanize(&id));
+            (id, label)
+        })
+        .collect();
+    labelled.sort();
+    Ok(labelled)
+}
+
+/// Where `coder models refresh` writes Pi's model list: the sandbox entrypoint adds these
+/// to Pi's `models.json`, and `coder build` bakes the file into the image.
+pub fn pi_models_path(config_dir: &Path) -> PathBuf {
+    config_dir.join("pi-models.json")
+}
+
+/// Write the refreshed models as a flat `[{"id", "name"}]` list for Pi's picker.
+pub fn regenerate_pi_models(config_dir: &Path) -> Result<()> {
+    let list: Vec<serde_json::Value> = labelled_models(config_dir)?
+        .into_iter()
+        .map(|(id, name)| serde_json::json!({ "id": id, "name": name }))
+        .collect();
+    let path = pi_models_path(config_dir);
+    fs::write(&path, serde_json::to_string_pretty(&list)? + "\n")
+        .with_context(|| format!("writing {}", path.display()))
+}
+
+/// Fully regenerate `opencode.jsonc`'s `provider.coder.models` map from every provider's
+/// shared list under `<config_dir>/models/`. This OVERWRITES the file: hand-tuned
+/// per-model `options`/`variants` do not survive a refresh.
+pub fn regenerate_opencode_config(opencode_jsonc_path: &Path, config_dir: &Path) -> Result<()> {
+    let labelled = labelled_models(config_dir)?;
 
     // keep `coder/default` as the default: the proxy maps it to the provider's default_model
     let mut models_json = serde_json::Map::new();
@@ -251,12 +276,11 @@ pub fn regenerate_opencode_config(opencode_jsonc_path: &Path, config_dir: &Path)
         "default".to_string(),
         serde_json::json!({ "name": "coder session model (the provider's default_model)" }),
     );
-    models_json.extend(ids.iter().map(|id| {
-        let mut tags = providers_by_id[*id].clone();
-        tags.sort();
-        let label = format!("[{}] {}", tags.join(", "), humanize(id));
-        ((*id).clone(), serde_json::json!({ "name": label }))
-    }));
+    models_json.extend(
+        labelled
+            .into_iter()
+            .map(|(id, label)| (id, serde_json::json!({ "name": label }))),
+    );
 
     let doc = serde_json::json!({
         "$schema": "https://opencode.ai/config.json",
@@ -352,9 +376,11 @@ pub fn refresh_all_providers(
 
 pub fn regenerate_opencode_and_report(config_dir: &Path, opencode_jsonc_path: &Path) -> Result<()> {
     regenerate_opencode_config(opencode_jsonc_path, config_dir)?;
+    regenerate_pi_models(config_dir)?;
     println!(
-        "regenerated {} (run `coder build` to apply it)",
-        opencode_jsonc_path.display()
+        "regenerated {} and {} (run `coder build` to apply them)",
+        opencode_jsonc_path.display(),
+        pi_models_path(config_dir).display()
     );
     Ok(())
 }
@@ -430,6 +456,31 @@ mod tests {
         .unwrap();
         assert_eq!(doc["model"], "coder/default");
         assert!(doc["provider"]["coder"]["models"]["default"].is_object());
+    }
+
+    #[test]
+    fn pi_models_list_every_provider_model_once_with_its_providers() {
+        let dir = tempfile::tempdir().unwrap();
+        write_shared_list(
+            &shared_models_path(dir.path(), "nim"),
+            &["meta/a".to_string(), "shared/m".to_string()],
+        )
+        .unwrap();
+        write_shared_list(
+            &shared_models_path(dir.path(), "openrouter"),
+            &["shared/m".to_string()],
+        )
+        .unwrap();
+        regenerate_pi_models(dir.path()).unwrap();
+        let list: Value =
+            serde_json::from_str(&fs::read_to_string(pi_models_path(dir.path())).unwrap()).unwrap();
+        assert_eq!(
+            list,
+            json!([
+                {"id": "meta/a", "name": "[nim] a"},
+                {"id": "shared/m", "name": "[nim, openrouter] m"},
+            ])
+        );
     }
 
     #[test]

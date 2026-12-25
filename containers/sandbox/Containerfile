@@ -69,6 +69,9 @@ COPY --chown=coder:coder claude-system-prompt.txt /etc/coder/claude-system-promp
 # Skills for Claude Code, loaded with --plugin-dir: ~/.claude is a volume, so skills can't live there.
 COPY --chown=coder:coder claude-plugin/ /etc/coder/claude-plugin/
 
+# The models `coder models refresh` found, for Pi's model picker (an empty list until then).
+COPY pi-models.json /etc/coder/pi-models.json
+
 COPY --chmod=755 coder-entrypoint.sh /usr/local/bin/coder-entrypoint
 ENTRYPOINT ["/usr/local/bin/coder-entrypoint"]
 
